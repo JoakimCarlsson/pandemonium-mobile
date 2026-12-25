@@ -1,0 +1,23 @@
+[package]
+name = "reach"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+iroh = { version = "1.7", default-features = false, features = ["tls-ring"] }
+percent-encoding = "2.3.2"
+tokio = { version = "1.55.0", features = [
+  "rt-multi-thread",
+  "net",
+  "io-util",
+  "time",
+  "macros",
+] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"

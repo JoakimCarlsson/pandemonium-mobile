@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  check:
+    name: lint, test and bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'modules/reach/rust -> ../../../build'
+      - run: npm ci
+      - run: make lint
+      - run: npm test
+      - run: npx expo export --platform android --platform ios
+
+  released-server:
+    name: against the newest released server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Download the server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: JoakimCarlsson/pandemonium
+        run: |
+          tag="$(gh release list --limit 1 --json tagName --jq '.[0].tagName')"
+          gh release download "$tag" --pattern 'pandemonium*-server-*-x86_64-unknown-linux-gnu.tar.gz' --output server.tar.gz
+          mkdir -p build/server
+          tar -xzf server.tar.gz -C build/server --strip-components 1
+      - run: PANDEMONIUM_SERVER="$(ls "$PWD"/build/server/*-server)" npm run test:server
+
+  newest-server:
+    name: against the server on main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: pandemonium-mobile
+      - uses: actions/checkout@v7
+        with:
+          repository: JoakimCarlsson/pandemonium
+          path: pandemonium
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: pandemonium-mobile/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            pandemonium -> build
+            pandemonium-mobile/modules/reach/check -> ../../../build
+      - name: Build the server
+        working-directory: pandemonium
+        run: cargo build --locked -p pm-server --target-dir build
+      - name: Reach its door through a relay
+        working-directory: pandemonium-mobile/modules/reach/check
+        run: cargo test --target-dir ../../../build
+      - name: Talk to it
+        working-directory: pandemonium-mobile
+        run: |
+          npm ci
+          PANDEMONIUM_SERVER="$GITHUB_WORKSPACE/pandemonium/build/debug/pandemonium-server" npm run test:server
+
+  android:
+    name: build (Android)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/android
+        id: app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pandemonium-android-arm64
+          path: ${{ steps.app.outputs.apk }}
+          if-no-files-found: error

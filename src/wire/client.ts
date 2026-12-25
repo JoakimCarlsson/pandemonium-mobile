@@ -1,5 +1,13 @@
 import { readReach, type Server } from './address.ts';
-import { VERSION, type Answers, type Request, type Response, type ServerMessage } from './types.ts';
+import {
+  REVISION,
+  SINCE,
+  VERSION,
+  type Answers,
+  type Request,
+  type Response,
+  type ServerMessage,
+} from './types.ts';
 
 /** Gives the WebSocket address one of a server's addresses is reached at. */
 export type Dial = (url: string) => Promise<string>;
@@ -66,6 +74,8 @@ export class Client {
   private readonly dial: Dial;
   private attempt: Attempt | null = null;
   private ready = false;
+  /** The revision of the protocol the server is at. */
+  private revision = 0;
   private stopped = false;
   private attempts = 0;
   /** Which of the server's addresses is dialled, counted on from the first. */
@@ -133,7 +143,14 @@ export class Client {
     }
     attempt.socket = socket;
     socket.onopen = () => {
-      socket.send(JSON.stringify({ type: 'hello', version: VERSION, token: this.server.token }));
+      socket.send(
+        JSON.stringify({
+          type: 'hello',
+          version: VERSION,
+          revision: REVISION,
+          token: this.server.token,
+        }),
+      );
     };
     socket.onmessage = ({ data }) => {
       if (this.attempt === attempt && typeof data === 'string') {
@@ -179,8 +196,9 @@ export class Client {
    * @param request - What to ask.
    * @param patience - How long to wait for the answer, in milliseconds.
    * @returns The answer.
-   * @throws When there is no connection, it drops, no answer comes in time or
-   * the server says the request failed.
+   * @throws When there is no connection, the server is too old for the request,
+   * the connection drops, no answer comes in time or the server says the request
+   * failed.
    */
   request<Asked extends Request>(
     request: Asked,
@@ -189,6 +207,9 @@ export class Client {
     const socket = this.attempt?.socket;
     if (!this.ready || !socket) {
       return Promise.reject(new Error('Not connected'));
+    }
+    if (this.revision < (SINCE[request.request] ?? 0)) {
+      return Promise.reject(new Error('Update Pandemonium on the computer to do this'));
     }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -218,6 +239,7 @@ export class Client {
       case 'ready':
         clearTimeout(this.handshake);
         this.ready = true;
+        this.revision = message.revision ?? 0;
         this.attempts = 0;
         this.listener.connection({
           state: 'ready',

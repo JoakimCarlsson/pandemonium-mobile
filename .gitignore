@@ -40,3 +40,5 @@ yarn-error.*
 /ios
 /android
 /modules/*/android/build/
+/modules/reach/check/Cargo.lock
+/build/

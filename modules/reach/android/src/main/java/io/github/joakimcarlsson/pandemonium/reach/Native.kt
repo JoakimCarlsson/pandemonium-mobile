@@ -2,10 +2,10 @@ package io.github.joakimcarlsson.pandemonium.reach
 
 import android.content.Context
 
-/** The functions of the Rust crate `pm-reach`, which does the connecting. */
+/** The functions of the Rust crate in `modules/reach/rust`, which does the connecting. */
 internal object Native {
   init {
-    System.loadLibrary("pm_reach")
+    System.loadLibrary("reach")
   }
 
   /**

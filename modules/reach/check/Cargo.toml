@@ -1,0 +1,15 @@
+[package]
+name = "reach-check"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[dev-dependencies]
+iroh-relay = { version = "1.7", default-features = false, features = [
+  "server",
+  "tls-ring",
+] }
+pm-reach = { path = "../../../../pandemonium/crates/pm-reach" }
+reach = { path = "../rust" }
+tokio = { version = "1.55.0", features = ["rt-multi-thread"] }

@@ -1,6 +1,6 @@
 import { readReach, type Pairing, type Server } from './address.ts';
 import type { Dial } from './client.ts';
-import { VERSION, type ServerMessage } from './types.ts';
+import { REVISION, VERSION, type ServerMessage } from './types.ts';
 
 /**
  * How long an address on a network the phone may be on has to answer, and one
@@ -33,7 +33,9 @@ function ask(url: string, patience: number, code: string, name: string): Promise
     };
 
     socket.onopen = () =>
-      socket.send(JSON.stringify({ type: 'pair', version: VERSION, code, name }));
+      socket.send(
+        JSON.stringify({ type: 'pair', version: VERSION, revision: REVISION, code, name }),
+      );
     socket.onclose = () => end(() => reject(new Error('The connection was closed')));
     socket.onerror = () => end(() => reject(new Error('The server could not be reached')));
     socket.onmessage = ({ data }) => {

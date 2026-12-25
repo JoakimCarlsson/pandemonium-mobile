@@ -1,11 +1,19 @@
 /**
- * The part of the server protocol the app speaks, as `docs/protocol.md`
- * describes it. The names are the ones on the wire; what the app does not use
- * is left out, and unknown messages and events are ignored.
+ * The part of the server protocol the app speaks, as `docs/protocol.md` of the
+ * `pandemonium` repository describes it. The names are the ones on the wire;
+ * what the app does not use is left out, and unknown messages and events are
+ * ignored.
  */
 
 /** The protocol version the app speaks. */
 export const VERSION = 1;
+
+/**
+ * What has been added to the protocol the app knows of, counted up in
+ * `pm-protocol` with each addition. A server says how far it goes, and one that
+ * predates the number is at 0.
+ */
+export const REVISION = 1;
 
 /** The port a server listens on when it is not told another. */
 export const DEFAULT_PORT = 6868;
@@ -277,6 +285,9 @@ export type Request =
       scratch: boolean;
     };
 
+/** The revision each request came with, for those a server may be too old for. */
+export const SINCE: Partial<Record<Request['request'], number>> = { earlier: 1 };
+
 /** What the server answers, by the name of the answer. */
 export interface Responses {
   done: object;
@@ -349,7 +360,7 @@ export interface Answers {
 
 /** A message from the server; one of another type is ignored. */
 export type ServerMessage =
-  | { type: 'ready'; version: number; server: string }
+  | { type: 'ready'; version: number; server: string; revision?: number }
   | { type: 'denied'; reason: string }
   | { type: 'paired'; token: string }
   | { type: 'phone_ways'; addresses: string[]; key: string | null; relay: string | null }
