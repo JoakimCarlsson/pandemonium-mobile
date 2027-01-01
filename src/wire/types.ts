@@ -162,6 +162,10 @@ export interface Change {
   removed?: number;
   /** Whether `diff` is left out, to be asked for with `diffs`. */
   lazy?: boolean;
+  /** The repository it is in when the folder holds several side by side. */
+  repository?: string | null;
+  /** The submodule it is in, from the folder. */
+  submodule?: string | null;
 }
 
 /** One value a setting can have. */
@@ -308,6 +312,8 @@ export interface Responses {
     commits: string[] | null;
     branch?: string | null;
     head?: string | null;
+    /** What each repository of a folder that holds several has checked out. */
+    repositories?: { path: string; branch: string | null; head: string | null }[];
   };
   diffs: { files: { path: string; diff: string }[] };
   projects: { paths: string[] };
