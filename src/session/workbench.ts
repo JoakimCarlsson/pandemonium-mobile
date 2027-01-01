@@ -1,6 +1,5 @@
-import { dial } from '../reach.ts';
 import { serverUrls, type Server } from '../wire/address.ts';
-import { Client, type Connection } from '../wire/client.ts';
+import { Client, type Connection, type Dial } from '../wire/client.ts';
 import type {
   Accounts,
   AgentEvent,
@@ -135,8 +134,9 @@ export class Workbench {
    * @param server - The server to connect to.
    * @param unread - The sessions marked as unread before.
    * @param store - Keeps what changes for the next start of the app.
+   * @param dial - Gives the WebSocket address an address is reached at.
    */
-  constructor(server: Server, unread: number[], store: Store) {
+  constructor(server: Server, unread: number[], store: Store, dial: Dial) {
     this.snapshot = { ...this.snapshot, unread };
     this.server = server;
     this.store = store;
@@ -473,13 +473,31 @@ export class Workbench {
    * @param path - Its folder.
    * @throws When the server cannot be asked or could not keep it.
    */
-  async addProject(path: string): Promise<void> {
-    const { paths } = await this.client.request({ request: 'projects' });
-    const projects = paths.includes(path) ? paths : [...paths, path];
-    if (projects !== paths) {
-      await this.client.request({ request: 'save_projects', paths: projects });
-    }
-    this.change({ projects });
+  addProject(path: string): Promise<void> {
+    return this.editProjects((paths) => (paths.includes(path) ? paths : [...paths, path]));
+  }
+
+  /**
+   * Takes a project off the list on the computer, as the desktop does: its
+   * files and its sessions stay, and show again once it is added again.
+   *
+   * @param path - Its folder.
+   * @throws When the server cannot be asked or could not keep the list.
+   */
+  removeProject(path: string): Promise<void> {
+    return this.editProjects((paths) => paths.filter((held) => held !== path));
+  }
+
+  /** Replaces the projects the computer keeps by what `edit` makes of them. */
+  private editProjects(edit: (paths: string[]) => string[]): Promise<void> {
+    return this.keep(async () => {
+      const { paths } = await this.client.request({ request: 'projects' });
+      const projects = edit(paths);
+      if (projects.join('\n') !== paths.join('\n')) {
+        await this.client.request({ request: 'save_projects', paths: projects });
+      }
+      this.change({ projects });
+    });
   }
 
   /**

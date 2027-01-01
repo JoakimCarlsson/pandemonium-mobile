@@ -8,6 +8,10 @@ turn and shows what an agent changed.
 Hold a session in the list to mark it as unread, archive it or delete it. The
 unread marks are kept on the phone and are not shared with the desktop.
 
+The **⋯** beside a workspace removes it from the list, here and on the desktop.
+Its files and sessions stay on the computer, and show again when it is added
+again.
+
 The **+** under a prompt adds photos and screenshots, from the camera or from
 those on the phone. On Android, pictures can also be shared with Pandemonium
 from any other app, and go into the prompt you pick. They are sent as JPEG, at

@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { Workbench } from '../session/workbench.ts';
 import { Client, type Connection } from './client.ts';
 import { pair } from './pair.ts';
 import type { Request, ServerMessage } from './types.ts';
@@ -97,6 +98,25 @@ function ask(request: object): Promise<{ revision: number; response: Record<stri
   });
 }
 
+/**
+ * Opens what the app holds of the server, connected.
+ *
+ * @returns The workbench once it is let in.
+ */
+async function work(): Promise<Workbench> {
+  const workbench = new Workbench(
+    { name: 'check', urls: [url], token: TOKEN },
+    [],
+    { unread: () => undefined, server: () => undefined },
+    async (address) => address,
+  );
+  workbench.client.start();
+  await until('the server to let the app in', () =>
+    workbench.current().connection.state === 'ready' ? true : undefined,
+  );
+  return workbench;
+}
+
 /** Gives the revision the server is at. */
 async function revision(): Promise<number> {
   return (await ask({ request: 'projects' })).revision;
@@ -153,6 +173,20 @@ test('the server answers what the app asks when it connects and looks around', a
     }
   }
   client.stop();
+});
+
+test('workspaces are added and removed without one change undoing another', async () => {
+  const workbench = await work();
+  await Promise.all(
+    ['/code/one', '/code/two', '/code/one'].map((path) => workbench.addProject(path)),
+  );
+  assert.deepEqual(workbench.current().projects, ['/code/one', '/code/two']);
+  await workbench.removeProject('/code/one');
+  const { client } = await connect(url, TOKEN);
+  assert.deepEqual((await client.request({ request: 'projects' })).paths, ['/code/two']);
+  await workbench.removeProject('/code/two');
+  client.stop();
+  workbench.close();
 });
 
 test('a request the server does not know fails at once', async (context) => {

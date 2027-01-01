@@ -18,6 +18,7 @@ import { squareColour, useTheme } from '../theme.ts';
 import type { SessionInfo, Standing } from '../wire/types.ts';
 import { ConnectionBar } from './controls.tsx';
 import { SessionMenu } from './SessionMenu.tsx';
+import { WorkspaceMenu } from './WorkspaceMenu.tsx';
 
 /** The least height of a row, in points. */
 const ROW = 48;
@@ -163,8 +164,8 @@ function Heading({ words }: { words: string }) {
   );
 }
 
-/** The name of a workspace beside its square, which has the colour it has on the desktop. */
-function Workspace({ name, path }: { name: string; path: string }) {
+/** The name of a workspace beside its square, which has the colour it has on the desktop, and a button for its menu. */
+function Workspace({ name, path, onMore }: { name: string; path: string; onMore: () => void }) {
   const theme = useTheme();
   return (
     <View
@@ -173,7 +174,8 @@ function Workspace({ name, path }: { name: string; path: string }) {
         alignItems: 'center',
         gap: 10,
         minHeight: ROW,
-        paddingHorizontal: 18,
+        paddingLeft: 18,
+        paddingRight: 8,
       }}
     >
       <View
@@ -197,6 +199,17 @@ function Workspace({ name, path }: { name: string; path: string }) {
       >
         {name}
       </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`More for ${name}`}
+        onPress={() => {
+          feelTap();
+          onMore();
+        }}
+        style={{ width: 48, height: ROW, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Ionicons name="ellipsis-horizontal" size={18} color={theme.muted} />
+      </Pressable>
     </View>
   );
 }
@@ -223,6 +236,7 @@ export function SessionList({
   const projects = useSnapshot((snapshot) => snapshot.projects);
   const unread = useSnapshot((snapshot) => snapshot.unread);
   const [held, setHeld] = useState<SessionInfo | null>(null);
+  const [managed, setManaged] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const groups = useMemo(() => (sessions ? grouped(sessions, projects) : []), [sessions, projects]);
@@ -244,7 +258,11 @@ export function SessionList({
     ) : (
       <View>
         {group === first ? <Heading words="Workspaces" /> : null}
-        <Workspace name={group.title} path={group.project} />
+        <Workspace
+          name={group.title}
+          path={group.project}
+          onMore={() => setManaged(group.project)}
+        />
       </View>
     );
 
@@ -329,6 +347,9 @@ export function SessionList({
           selected={held.session === selected}
           onClose={() => setHeld(null)}
         />
+      ) : null}
+      {managed !== null ? (
+        <WorkspaceMenu project={managed} go={go} onClose={() => setManaged(null)} />
       ) : null}
     </View>
   );
