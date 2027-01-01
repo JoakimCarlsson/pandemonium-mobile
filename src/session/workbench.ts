@@ -59,6 +59,9 @@ const START = 600_000;
 /** How long archiving or deleting a session may take, in milliseconds: its agent is stopped and its worktree removed first. */
 const CLOSE = 120_000;
 
+/** How long cloning a repository may take, in milliseconds. */
+const CLONE = 3_600_000;
+
 /** The agents looked for besides those the reader has used. */
 const USUAL = ['claude-code', 'codex', 'openrouter'];
 
@@ -518,6 +521,20 @@ export class Workbench {
    */
   removeProject(path: string): Promise<void> {
     return this.editProjects((paths) => paths.filter((held) => held !== path));
+  }
+
+  /**
+   * Clones a repository on the computer and adds it as a project.
+   *
+   * @param url - Where to clone it from.
+   * @param under - The folder its own folder is made in.
+   * @returns The folder it is in.
+   * @throws When the server cannot be asked or could not clone it.
+   */
+  async clone(url: string, under: string): Promise<string> {
+    const { path } = await this.client.request({ request: 'clone', url, under }, CLONE);
+    await this.addProject(path);
+    return path;
   }
 
   /** Replaces the projects the computer keeps by what `edit` makes of them. */

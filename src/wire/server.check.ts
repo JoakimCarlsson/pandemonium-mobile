@@ -203,6 +203,20 @@ test('the repositories side by side in a workspace are found when it is added', 
   workbench.close();
 });
 
+test('a repository is cloned into the folder picked and added as a workspace', async () => {
+  const source = join(home, 'source', 'tool.git');
+  execFileSync('git', ['init', '--quiet', '--bare', source]);
+  const workbench = await work();
+  const under = join(home, 'cloned');
+  const folder = await workbench.clone(`file://${source}`, under);
+  assert.equal(folder, join(under, 'tool'));
+  assert.ok(existsSync(join(folder, '.git')));
+  assert.deepEqual(workbench.current().projects, [folder]);
+  await assert.rejects(workbench.clone(`file://${source}`, under), /already there/);
+  await workbench.removeProject(folder);
+  workbench.close();
+});
+
 test('a request the server does not know fails at once', async (context) => {
   if ((await revision()) < 1) {
     context.skip('the server predates revisions');

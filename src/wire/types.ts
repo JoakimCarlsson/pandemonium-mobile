@@ -168,6 +168,16 @@ export interface Change {
   submodule?: string | null;
 }
 
+/** A repository on GitHub. */
+export interface Repository {
+  /** Its owner and its name, as `owner/name`. */
+  name: string;
+  description: string;
+  private: boolean;
+  /** The address to clone it from. */
+  url: string;
+}
+
 /** One value a setting can have. */
 export interface Pick {
   value: string;
@@ -276,6 +286,12 @@ export type Request =
   | { request: 'branches'; directory: string }
   /** Lists the submodules of a repository, or the repositories a folder holds side by side with theirs. */
   | { request: 'submodules'; directory: string }
+  /** Lists the GitHub account the computer is signed in to, then its organizations. */
+  | { request: 'owners' }
+  /** Lists the repositories of a GitHub account or organization. */
+  | { request: 'repositories'; owner: string; organization: boolean }
+  /** Clones the repository at `url` into a folder named after it in the folder `under`. */
+  | { request: 'clone'; url: string; under: string }
   | {
       request: 'start_session';
       agent: string;
@@ -329,6 +345,9 @@ export interface Responses {
   folders: { path: string; names: string[] };
   branches: { names: string[] };
   submodules: { paths: string[] };
+  owners: { owners: { login: string; organization: boolean }[] };
+  repositories: { repositories: Repository[] };
+  directory: { path: string };
   started: { session: number };
 }
 
@@ -369,6 +388,9 @@ export interface Answers {
   folders: 'folders';
   branches: 'branches';
   submodules: 'submodules';
+  owners: 'owners';
+  repositories: 'repositories';
+  clone: 'directory';
   start_session: 'started';
 }
 

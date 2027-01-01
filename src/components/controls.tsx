@@ -119,6 +119,58 @@ export function RoundButton({
 }
 
 /**
+ * A row of a list, with an icon and a name.
+ *
+ * @param props - The icon, the name, what is said under it, whether the row can
+ * be pressed and what pressing does.
+ * @returns The row.
+ */
+export function ListRow({
+  icon,
+  name,
+  detail,
+  disabled = false,
+  onPress,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  name: string;
+  detail?: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        minHeight: 48,
+        paddingHorizontal: 20,
+        paddingVertical: 6,
+        backgroundColor: pressed ? theme.surfaceActive : 'transparent',
+      })}
+    >
+      <Ionicons name={icon} size={20} color={theme.muted} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text numberOfLines={1} style={{ color: theme.text, fontSize: 16 }}>
+          {name}
+        </Text>
+        {detail ? (
+          <Text numberOfLines={2} style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }}>
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/**
  * One choice out of a few, each a pill of its own.
  *
  * @param props - What is chosen between, the choices with their labels and

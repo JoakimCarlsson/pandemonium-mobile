@@ -10,6 +10,9 @@ import { ServerProvider, useServer } from '../session/ServerProvider.tsx';
 import { SharedProvider } from '../session/SharedProvider.tsx';
 import { useTheme } from '../theme.ts';
 
+/** The screens shown beside the sessions, besides those of a session. */
+const BESIDE = ['/', '/new', '/add', '/clone', '/clone/into', '/history'];
+
 /** Shows `href` in place of what is shown beside the list, so that going back always leads to the list. */
 function show(href: Href) {
   if (router.canDismiss()) {
@@ -26,8 +29,7 @@ function Panes() {
   const path = usePathname();
   const { server } = useServer();
   const open = /^\/(?:session|changes)\/(\d+)/.exec(path);
-  const beside =
-    wide && !!server && (open !== null || ['/', '/new', '/add', '/history'].includes(path));
+  const beside = wide && !!server && (open !== null || BESIDE.includes(path));
   return (
     <View
       style={{
@@ -68,6 +70,8 @@ function Panes() {
           <Stack.Screen name="pair" options={{ title: '' }} />
           <Stack.Screen name="new" options={{ title: 'New session' }} />
           <Stack.Screen name="add" options={{ title: 'New workspace' }} />
+          <Stack.Screen name="clone/index" options={{ title: 'Clone a repository' }} />
+          <Stack.Screen name="clone/into" options={{ title: 'Clone into' }} />
           <Stack.Screen name="history" options={{ title: 'History' }} />
           <Stack.Screen
             name="session/[session]"
