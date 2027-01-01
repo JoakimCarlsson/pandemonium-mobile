@@ -8,6 +8,9 @@ turn and shows what an agent changed.
 Hold a session in the list to mark it as unread, archive it or delete it. The
 unread marks are kept on the phone and are not shared with the desktop.
 
+A workspace that holds several repositories, or a repository with submodules,
+lists each of them with its sessions. Press one to start a session in it.
+
 The **⋯** beside a workspace removes it from the list, here and on the desktop.
 Its files and sessions stay on the computer, and show again when it is added
 again.

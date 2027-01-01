@@ -135,6 +135,7 @@ const NOTHING: Snapshot = {
   closed: [],
   unread: [],
   projects: [],
+  repositories: {},
   agents: [],
   choices: [],
   accounts: { logins: [], in_use: [], removed_defaults: [] },

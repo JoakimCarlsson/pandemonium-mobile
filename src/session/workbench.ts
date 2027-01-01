@@ -24,6 +24,8 @@ export interface Snapshot {
   unread: number[];
   /** The folders of the projects on the computer. */
   projects: string[];
+  /** The repositories inside each project that were found, as paths from its folder, each before those inside it. */
+  repositories: Record<string, string[]>;
   /** The agents a session can be started with, the one used last first. */
   agents: string[];
   /** What the reader chose for each agent's settings on the computer. */
@@ -78,6 +80,8 @@ const DISCOVER = 90_000;
 export interface Start {
   /** The folder of its project, or `null` for a chat. */
   project: string | null;
+  /** The repository inside the project its agent works in, or `null` for the project itself. */
+  repository: string | null;
   agent: string;
   /** The branch its own worktree is made from, or `null` to work in the project's folder. */
   base: string | null;
@@ -106,6 +110,7 @@ export class Workbench {
     sessions: null,
     unread: [],
     projects: [],
+    repositories: {},
     agents: [],
     choices: [],
     accounts: { logins: [], in_use: [], removed_defaults: [] },
@@ -304,7 +309,25 @@ export class Workbench {
       ...USUAL,
     ]);
     const hidden = settings.agents?.hidden ?? [];
-    await this.findAgents([...known].filter((agent) => !hidden.includes(agent)));
+    await Promise.all([
+      this.findRepositories(paths),
+      this.findAgents([...known].filter((agent) => !hidden.includes(agent))),
+    ]);
+  }
+
+  /** Finds out which repositories are inside each of `projects`; what is known of one that cannot be asked stays. */
+  private async findRepositories(projects: string[]): Promise<void> {
+    const found = await Promise.all(
+      projects.map((directory) =>
+        this.client.request({ request: 'submodules', directory }).then(
+          ({ paths }) => [[directory, paths] as const],
+          () => [],
+        ),
+      ),
+    );
+    this.change({
+      repositories: { ...this.snapshot.repositories, ...Object.fromEntries(found.flat()) },
+    });
   }
 
   /** Finds out which of `agents` are signed in, which are the ones offered; all that were used are while none is. */
@@ -440,7 +463,15 @@ export class Workbench {
    * @returns The session's number.
    * @throws When the server cannot be asked or could not start it.
    */
-  async start({ project, agent, base, container, text, attachments }: Start): Promise<number> {
+  async start({
+    project,
+    repository,
+    agent,
+    base,
+    container,
+    text,
+    attachments,
+  }: Start): Promise<number> {
     await this.keeping;
     const { offers, choices, mode } = this.snapshot;
     const chosen = choices.filter(([owner]) => owner === agent).map(([, setting]) => setting);
@@ -455,6 +486,7 @@ export class Workbench {
         directory: project ?? '',
         title: titleOf(text) || (attachments[0]?.name ?? ''),
         base,
+        submodule: repository,
         settings,
         text,
         attachments,
@@ -497,6 +529,7 @@ export class Workbench {
         await this.client.request({ request: 'save_projects', paths: projects });
       }
       this.change({ projects });
+      this.findRepositories(projects);
     });
   }
 
@@ -619,6 +652,7 @@ export class Workbench {
         break;
       case 'projects_changed':
         this.change({ projects: message.paths });
+        this.findRepositories(message.paths);
         break;
       case 'session_stands':
         this.stands(message);

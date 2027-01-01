@@ -37,6 +37,8 @@ export interface SessionInfo {
   closed?: boolean;
   running: boolean;
   chat?: boolean;
+  /** The repository inside the project its agent works in, from the project's folder, or `null` for the project itself. */
+  submodule?: string | null;
   /** The login it runs as, or `null` for the agent's own. */
   login?: string | null;
   /** Missing from a server that predates it. */
@@ -268,6 +270,8 @@ export type Request =
   | { request: 'set_session_account'; session: number; login: string | null }
   | { request: 'folders'; path: string }
   | { request: 'branches'; directory: string }
+  /** Lists the submodules of a repository, or the repositories a folder holds side by side with theirs. */
+  | { request: 'submodules'; directory: string }
   | {
       request: 'start_session';
       agent: string;
@@ -279,6 +283,8 @@ export type Request =
       settings: [setting: string, value: string][];
       text: string;
       attachments: Attachment[];
+      /** The repository inside the project its agent works in, one of the `submodules`, or `null` for the project itself. */
+      submodule: string | null;
       /** Whether its agent runs in the dev container of its folder. */
       container: boolean;
       /** Whether it is a chat, which belongs to no project. */
@@ -316,6 +322,7 @@ export interface Responses {
   dev_container: { configured: boolean };
   folders: { path: string; names: string[] };
   branches: { names: string[] };
+  submodules: { paths: string[] };
   started: { session: number };
 }
 
@@ -355,6 +362,7 @@ export interface Answers {
   set_session_account: 'done';
   folders: 'folders';
   branches: 'branches';
+  submodules: 'submodules';
   start_session: 'started';
 }
 

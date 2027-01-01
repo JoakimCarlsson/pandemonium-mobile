@@ -23,6 +23,9 @@ import { WorkspaceMenu } from './WorkspaceMenu.tsx';
 /** The least height of a row, in points. */
 const ROW = 48;
 
+/** How far what is inside a workspace or a repository is set in from it, in points. */
+const INDENT = 16;
+
 /** The sign of how a session stands, and of whether it is marked as unread while it is idle. */
 function StandingSign({ standing, unread }: { standing: Standing; unread: boolean }) {
   const theme = useTheme();
@@ -58,6 +61,7 @@ function StandingSign({ standing, unread }: { standing: Standing; unread: boolea
 function Row({
   info,
   now,
+  indent,
   selected,
   unread,
   onOpen,
@@ -65,6 +69,7 @@ function Row({
 }: {
   info: SessionInfo;
   now: number;
+  indent: number;
   selected: boolean;
   unread: boolean;
   onOpen: () => void;
@@ -86,7 +91,8 @@ function Row({
         gap: 10,
         minHeight: ROW,
         marginHorizontal: 8,
-        paddingHorizontal: 10,
+        paddingLeft: 10 + indent,
+        paddingRight: 10,
         borderRadius: 10,
         backgroundColor: selected || pressed ? theme.surfaceActive : 'transparent',
       })}
@@ -214,6 +220,44 @@ function Workspace({ name, path, onMore }: { name: string; path: string; onMore:
   );
 }
 
+/** A repository inside a workspace, in the workspace's colour, which starts a session in it when pressed. */
+function Repository({
+  group: { title, folder, depth },
+  colour,
+  onStart,
+}: {
+  group: Group;
+  colour: string;
+  onStart: () => void;
+}) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`New session in ${folder}${title}`}
+      onPress={onStart}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        minHeight: ROW,
+        marginHorizontal: 8,
+        paddingLeft: 10 + depth * INDENT,
+        paddingRight: 15,
+        borderRadius: 10,
+        backgroundColor: pressed ? theme.surfaceActive : 'transparent',
+      })}
+    >
+      <Ionicons name="git-branch-outline" size={17} color={colour} />
+      <Text numberOfLines={1} style={{ flex: 1, color: theme.text, fontSize: 15 }}>
+        {title}
+        {folder ? <Text style={{ color: theme.subtle, fontSize: 13 }}> {folder}</Text> : null}
+      </Text>
+      <Ionicons name="add" size={18} color={theme.muted} />
+    </Pressable>
+  );
+}
+
 /**
  * The ways to start work, the chats and the workspaces with their sessions,
  * under the name of the server's machine.
@@ -234,12 +278,16 @@ export function SessionList({
   const { server, workbench } = useServer();
   const sessions = useSnapshot((snapshot) => snapshot.sessions);
   const projects = useSnapshot((snapshot) => snapshot.projects);
+  const repositories = useSnapshot((snapshot) => snapshot.repositories);
   const unread = useSnapshot((snapshot) => snapshot.unread);
   const [held, setHeld] = useState<SessionInfo | null>(null);
   const [managed, setManaged] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => Date.now());
-  const groups = useMemo(() => (sessions ? grouped(sessions, projects) : []), [sessions, projects]);
+  const groups = useMemo(
+    () => (sessions ? grouped(sessions, projects, repositories) : []),
+    [sessions, projects, repositories],
+  );
   const first = groups.find(({ project }) => project !== null);
 
   /** Asks for the sessions again. */
@@ -252,31 +300,37 @@ export function SessionList({
   };
 
   /** What stands over the sessions of `group`. */
-  const over = (group: Group) =>
-    group.project === null ? (
-      <Heading words={group.title} />
-    ) : (
-      <View>
-        {group === first ? <Heading words="Workspaces" /> : null}
-        <Workspace
-          name={group.title}
-          path={group.project}
-          onMore={() => setManaged(group.project)}
+  const over = (group: Group) => {
+    const { project, repository, title } = group;
+    if (project === null) {
+      return <Heading words={title} />;
+    }
+    if (repository !== null) {
+      return (
+        <Repository
+          group={group}
+          colour={squareColour(project)}
+          onStart={() => go({ pathname: '/new', params: { project, repository } })}
         />
+      );
+    }
+    return (
+      <View style={{ paddingTop: group === first ? 0 : 10 }}>
+        {group === first ? <Heading words="Workspaces" /> : null}
+        <Workspace name={title} path={project} onMore={() => setManaged(project)} />
       </View>
     );
+  };
 
   /** What stands under the sessions of `group`. */
-  const under = ({ project, title }: Group) =>
-    project === null ? null : (
-      <View style={{ paddingBottom: 10 }}>
-        <Entry
-          icon="add"
-          label="New session"
-          hint={`New session in ${title}`}
-          onPress={() => go({ pathname: '/new', params: { project } })}
-        />
-      </View>
+  const under = ({ project, repository, title }: Group) =>
+    project === null || repository !== null ? null : (
+      <Entry
+        icon="add"
+        label="New session"
+        hint={`New session in ${title}`}
+        onPress={() => go({ pathname: '/new', params: { project } })}
+      />
     );
 
   return (
@@ -311,10 +365,11 @@ export function SessionList({
         sections={groups}
         extraData={[selected, unread]}
         keyExtractor={(info) => `${info.session}`}
-        renderItem={({ item }) => (
+        renderItem={({ item, section }) => (
           <Row
             info={item}
             now={Math.max(now, item.updated)}
+            indent={section.depth * INDENT}
             selected={item.session === selected}
             unread={unread.includes(item.session)}
             onOpen={() => go(`/session/${item.session}`)}

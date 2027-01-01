@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -162,6 +162,7 @@ test('the server answers what the app asks when it connects and looks around', a
     [{ request: 'search_chats', query: 'nothing' }, ['hits']],
     [{ request: 'folders', path: directory }, ['path', 'names']],
     [{ request: 'branches', directory }, ['names']],
+    [{ request: 'submodules', directory }, ['paths']],
     [{ request: 'dev_container', directory }, ['configured']],
     [{ request: 'inspect', directory, base: null }, ['changes', 'commits']],
     [{ request: 'diffs', directory, paths: ['package.json'] }, ['files']],
@@ -186,6 +187,19 @@ test('workspaces are added and removed without one change undoing another', asyn
   assert.deepEqual((await client.request({ request: 'projects' })).paths, ['/code/two']);
   await workbench.removeProject('/code/two');
   client.stop();
+  workbench.close();
+});
+
+test('the repositories side by side in a workspace are found when it is added', async () => {
+  const folder = join(home, 'side-by-side');
+  for (const name of ['api', 'web']) {
+    execFileSync('git', ['init', '--quiet', join(folder, name)]);
+  }
+  const workbench = await work();
+  await workbench.addProject(folder);
+  const found = await until('its repositories', () => workbench.current().repositories[folder]);
+  assert.deepEqual(found, ['api', 'web']);
+  await workbench.removeProject(folder);
   workbench.close();
 });
 

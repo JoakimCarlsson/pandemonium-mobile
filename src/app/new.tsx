@@ -28,8 +28,8 @@ interface Place {
   container: boolean;
 }
 
-/** The form that starts a session in the workspace `project`, or a chat when there is none. */
-function Form({ project }: { project: string | null }) {
+/** The form that starts a session in the workspace `project`, in the `repository` inside it when one is given, or a chat when there is none. */
+function Form({ project, repository }: { project: string | null; repository: string | null }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const headerHeight = useHeaderHeight();
@@ -87,6 +87,7 @@ function Form({ project }: { project: string | null }) {
     try {
       const session = await workbench.start({
         project,
+        repository,
         agent,
         ...place,
         text: text.trim(),
@@ -176,7 +177,7 @@ function Form({ project }: { project: string | null }) {
         >
           {project === null
             ? 'What would you like to talk about?'
-            : `What should we build in ${nameOf(project)}?`}
+            : `What should we build in ${nameOf(repository ?? project)}?`}
         </Text>
         <View style={{ alignItems: 'center' }}>
           <Choices
@@ -246,12 +247,18 @@ function Form({ project }: { project: string | null }) {
 }
 
 /**
- * The screen that starts a session in the workspace its address names, or a
- * chat when it names none.
+ * The screen that starts a session in the workspace its address names, or in a
+ * repository inside it, or a chat when it names none.
  *
  * @returns The screen.
  */
 export default function New() {
-  const { project } = useLocalSearchParams<{ project?: string }>();
-  return <Form key={project} project={project ?? null} />;
+  const { project, repository } = useLocalSearchParams<{ project?: string; repository?: string }>();
+  return (
+    <Form
+      key={`${project}:${repository}`}
+      project={project ?? null}
+      repository={repository ?? null}
+    />
+  );
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { SessionInfo } from '../wire/types.ts';
-import { byDay, grouped, inside, parentOf, titleOf } from './listing.ts';
+import { byDay, grouped, inside, parentOf, projectOf, titleOf } from './listing.ts';
 
 test('sessions are grouped by the calendar day they changed on, the latest first', () => {
   const now = new Date(2026, 11, 25, 0, 30).getTime();
@@ -50,7 +50,7 @@ test('only open workspaces are listed, with what waits for the reader first', ()
     info(5, { repository: '/code/gone' }),
   ];
   assert.deepEqual(
-    grouped(sessions, ['/code/lib', '/code/app']).map(({ title, data }) => [
+    grouped(sessions, ['/code/lib', '/code/app'], {}).map(({ title, data }) => [
       title,
       data.map(({ session }) => session),
     ]),
@@ -60,6 +60,32 @@ test('only open workspaces are listed, with what waits for the reader first', ()
       ['app', [3, 1, 6, 2]],
     ],
   );
+});
+
+test('the repositories of a workspace are listed under it with the sessions in them', () => {
+  const sessions = [
+    info(1, {}),
+    info(2, { submodule: 'api' }),
+    info(3, { submodule: 'api/vendor/lib', standing: 'waiting' }),
+    info(4, { submodule: 'gone' }),
+  ];
+  const repositories = { '/code/app': ['api', 'api/vendor/lib', 'web'] };
+  assert.deepEqual(
+    grouped(sessions, ['/code/app'], repositories).map(({ title, folder, depth, data }) => [
+      title,
+      folder,
+      depth,
+      data.map(({ session }) => session),
+    ]),
+    [
+      ['app', '', 0, [4, 1]],
+      ['api', '', 1, [2]],
+      ['lib', 'vendor/', 2, [3]],
+      ['web', '', 1, []],
+    ],
+  );
+  assert.equal(projectOf(info(2, { submodule: 'api' })), 'app/api');
+  assert.equal(projectOf(info(1, {})), 'app');
 });
 
 test('folders are walked up and down on any system', () => {
