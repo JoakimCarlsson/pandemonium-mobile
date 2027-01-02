@@ -37,6 +37,8 @@ export interface SessionInfo {
   closed?: boolean;
   running: boolean;
   chat?: boolean;
+  /** The repository inside the project its agent works in, from the project's folder, or `null` for the project itself. */
+  submodule?: string | null;
   /** The login it runs as, or `null` for the agent's own. */
   login?: string | null;
   /** Missing from a server that predates it. */
@@ -160,6 +162,20 @@ export interface Change {
   removed?: number;
   /** Whether `diff` is left out, to be asked for with `diffs`. */
   lazy?: boolean;
+  /** The repository it is in when the folder holds several side by side. */
+  repository?: string | null;
+  /** The submodule it is in, from the folder. */
+  submodule?: string | null;
+}
+
+/** A repository on GitHub. */
+export interface Repository {
+  /** Its owner and its name, as `owner/name`. */
+  name: string;
+  description: string;
+  private: boolean;
+  /** The address to clone it from. */
+  url: string;
 }
 
 /** One value a setting can have. */
@@ -268,6 +284,14 @@ export type Request =
   | { request: 'set_session_account'; session: number; login: string | null }
   | { request: 'folders'; path: string }
   | { request: 'branches'; directory: string }
+  /** Lists the submodules of a repository, or the repositories a folder holds side by side with theirs. */
+  | { request: 'submodules'; directory: string }
+  /** Lists the GitHub account the computer is signed in to, then its organizations. */
+  | { request: 'owners' }
+  /** Lists the repositories of a GitHub account or organization. */
+  | { request: 'repositories'; owner: string; organization: boolean }
+  /** Clones the repository at `url` into a folder named after it in the folder `under`. */
+  | { request: 'clone'; url: string; under: string }
   | {
       request: 'start_session';
       agent: string;
@@ -279,6 +303,8 @@ export type Request =
       settings: [setting: string, value: string][];
       text: string;
       attachments: Attachment[];
+      /** The repository inside the project its agent works in, one of the `submodules`, or `null` for the project itself. */
+      submodule: string | null;
       /** Whether its agent runs in the dev container of its folder. */
       container: boolean;
       /** Whether it is a chat, which belongs to no project. */
@@ -302,6 +328,8 @@ export interface Responses {
     commits: string[] | null;
     branch?: string | null;
     head?: string | null;
+    /** What each repository of a folder that holds several has checked out. */
+    repositories?: { path: string; branch: string | null; head: string | null }[];
   };
   diffs: { files: { path: string; diff: string }[] };
   projects: { paths: string[] };
@@ -316,6 +344,10 @@ export interface Responses {
   dev_container: { configured: boolean };
   folders: { path: string; names: string[] };
   branches: { names: string[] };
+  submodules: { paths: string[] };
+  owners: { owners: { login: string; organization: boolean }[] };
+  repositories: { repositories: Repository[] };
+  directory: { path: string };
   started: { session: number };
 }
 
@@ -355,6 +387,10 @@ export interface Answers {
   set_session_account: 'done';
   folders: 'folders';
   branches: 'branches';
+  submodules: 'submodules';
+  owners: 'owners';
+  repositories: 'repositories';
+  clone: 'directory';
   start_session: 'started';
 }
 

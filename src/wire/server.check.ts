@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { Workbench } from '../session/workbench.ts';
 import { Client, type Connection } from './client.ts';
 import { pair } from './pair.ts';
 import type { Request, ServerMessage } from './types.ts';
@@ -97,6 +98,25 @@ function ask(request: object): Promise<{ revision: number; response: Record<stri
   });
 }
 
+/**
+ * Opens what the app holds of the server, connected.
+ *
+ * @returns The workbench once it is let in.
+ */
+async function work(): Promise<Workbench> {
+  const workbench = new Workbench(
+    { name: 'check', urls: [url], token: TOKEN },
+    [],
+    { unread: () => undefined, server: () => undefined },
+    async (address) => address,
+  );
+  workbench.client.start();
+  await until('the server to let the app in', () =>
+    workbench.current().connection.state === 'ready' ? true : undefined,
+  );
+  return workbench;
+}
+
 /** Gives the revision the server is at. */
 async function revision(): Promise<number> {
   return (await ask({ request: 'projects' })).revision;
@@ -142,6 +162,7 @@ test('the server answers what the app asks when it connects and looks around', a
     [{ request: 'search_chats', query: 'nothing' }, ['hits']],
     [{ request: 'folders', path: directory }, ['path', 'names']],
     [{ request: 'branches', directory }, ['names']],
+    [{ request: 'submodules', directory }, ['paths']],
     [{ request: 'dev_container', directory }, ['configured']],
     [{ request: 'inspect', directory, base: null }, ['changes', 'commits']],
     [{ request: 'diffs', directory, paths: ['package.json'] }, ['files']],
@@ -153,6 +174,47 @@ test('the server answers what the app asks when it connects and looks around', a
     }
   }
   client.stop();
+});
+
+test('workspaces are added and removed without one change undoing another', async () => {
+  const workbench = await work();
+  await Promise.all(
+    ['/code/one', '/code/two', '/code/one'].map((path) => workbench.addProject(path)),
+  );
+  assert.deepEqual(workbench.current().projects, ['/code/one', '/code/two']);
+  await workbench.removeProject('/code/one');
+  const { client } = await connect(url, TOKEN);
+  assert.deepEqual((await client.request({ request: 'projects' })).paths, ['/code/two']);
+  await workbench.removeProject('/code/two');
+  client.stop();
+  workbench.close();
+});
+
+test('the repositories side by side in a workspace are found when it is added', async () => {
+  const folder = join(home, 'side-by-side');
+  for (const name of ['api', 'web']) {
+    execFileSync('git', ['init', '--quiet', join(folder, name)]);
+  }
+  const workbench = await work();
+  await workbench.addProject(folder);
+  const found = await until('its repositories', () => workbench.current().repositories[folder]);
+  assert.deepEqual(found, ['api', 'web']);
+  await workbench.removeProject(folder);
+  workbench.close();
+});
+
+test('a repository is cloned into the folder picked and added as a workspace', async () => {
+  const source = join(home, 'source', 'tool.git');
+  execFileSync('git', ['init', '--quiet', '--bare', source]);
+  const workbench = await work();
+  const under = join(home, 'cloned');
+  const folder = await workbench.clone(`file://${source}`, under);
+  assert.equal(folder, join(under, 'tool'));
+  assert.ok(existsSync(join(folder, '.git')));
+  assert.deepEqual(workbench.current().projects, [folder]);
+  await assert.rejects(workbench.clone(`file://${source}`, under), /already there/);
+  await workbench.removeProject(folder);
+  workbench.close();
 });
 
 test('a request the server does not know fails at once', async (context) => {

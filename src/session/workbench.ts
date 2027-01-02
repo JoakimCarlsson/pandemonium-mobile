@@ -1,6 +1,5 @@
-import { dial } from '../reach.ts';
 import { serverUrls, type Server } from '../wire/address.ts';
-import { Client, type Connection } from '../wire/client.ts';
+import { Client, type Connection, type Dial } from '../wire/client.ts';
 import type {
   Accounts,
   AgentEvent,
@@ -25,6 +24,8 @@ export interface Snapshot {
   unread: number[];
   /** The folders of the projects on the computer. */
   projects: string[];
+  /** The repositories inside each project that were found, as paths from its folder, each before those inside it. */
+  repositories: Record<string, string[]>;
   /** The agents a session can be started with, the one used last first. */
   agents: string[];
   /** What the reader chose for each agent's settings on the computer. */
@@ -58,6 +59,9 @@ const START = 600_000;
 /** How long archiving or deleting a session may take, in milliseconds: its agent is stopped and its worktree removed first. */
 const CLOSE = 120_000;
 
+/** How long cloning a repository may take, in milliseconds. */
+const CLONE = 3_600_000;
+
 /** The agents looked for besides those the reader has used. */
 const USUAL = ['claude-code', 'codex', 'openrouter'];
 
@@ -79,6 +83,8 @@ const DISCOVER = 90_000;
 export interface Start {
   /** The folder of its project, or `null` for a chat. */
   project: string | null;
+  /** The repository inside the project its agent works in, or `null` for the project itself. */
+  repository: string | null;
   agent: string;
   /** The branch its own worktree is made from, or `null` to work in the project's folder. */
   base: string | null;
@@ -107,6 +113,7 @@ export class Workbench {
     sessions: null,
     unread: [],
     projects: [],
+    repositories: {},
     agents: [],
     choices: [],
     accounts: { logins: [], in_use: [], removed_defaults: [] },
@@ -135,8 +142,9 @@ export class Workbench {
    * @param server - The server to connect to.
    * @param unread - The sessions marked as unread before.
    * @param store - Keeps what changes for the next start of the app.
+   * @param dial - Gives the WebSocket address an address is reached at.
    */
-  constructor(server: Server, unread: number[], store: Store) {
+  constructor(server: Server, unread: number[], store: Store, dial: Dial) {
     this.snapshot = { ...this.snapshot, unread };
     this.server = server;
     this.store = store;
@@ -304,7 +312,25 @@ export class Workbench {
       ...USUAL,
     ]);
     const hidden = settings.agents?.hidden ?? [];
-    await this.findAgents([...known].filter((agent) => !hidden.includes(agent)));
+    await Promise.all([
+      this.findRepositories(paths),
+      this.findAgents([...known].filter((agent) => !hidden.includes(agent))),
+    ]);
+  }
+
+  /** Finds out which repositories are inside each of `projects`; what is known of one that cannot be asked stays. */
+  private async findRepositories(projects: string[]): Promise<void> {
+    const found = await Promise.all(
+      projects.map((directory) =>
+        this.client.request({ request: 'submodules', directory }).then(
+          ({ paths }) => [[directory, paths] as const],
+          () => [],
+        ),
+      ),
+    );
+    this.change({
+      repositories: { ...this.snapshot.repositories, ...Object.fromEntries(found.flat()) },
+    });
   }
 
   /** Finds out which of `agents` are signed in, which are the ones offered; all that were used are while none is. */
@@ -440,7 +466,15 @@ export class Workbench {
    * @returns The session's number.
    * @throws When the server cannot be asked or could not start it.
    */
-  async start({ project, agent, base, container, text, attachments }: Start): Promise<number> {
+  async start({
+    project,
+    repository,
+    agent,
+    base,
+    container,
+    text,
+    attachments,
+  }: Start): Promise<number> {
     await this.keeping;
     const { offers, choices, mode } = this.snapshot;
     const chosen = choices.filter(([owner]) => owner === agent).map(([, setting]) => setting);
@@ -455,6 +489,7 @@ export class Workbench {
         directory: project ?? '',
         title: titleOf(text) || (attachments[0]?.name ?? ''),
         base,
+        submodule: repository,
         settings,
         text,
         attachments,
@@ -473,13 +508,46 @@ export class Workbench {
    * @param path - Its folder.
    * @throws When the server cannot be asked or could not keep it.
    */
-  async addProject(path: string): Promise<void> {
-    const { paths } = await this.client.request({ request: 'projects' });
-    const projects = paths.includes(path) ? paths : [...paths, path];
-    if (projects !== paths) {
-      await this.client.request({ request: 'save_projects', paths: projects });
-    }
-    this.change({ projects });
+  addProject(path: string): Promise<void> {
+    return this.editProjects((paths) => (paths.includes(path) ? paths : [...paths, path]));
+  }
+
+  /**
+   * Takes a project off the list on the computer, as the desktop does: its
+   * files and its sessions stay, and show again once it is added again.
+   *
+   * @param path - Its folder.
+   * @throws When the server cannot be asked or could not keep the list.
+   */
+  removeProject(path: string): Promise<void> {
+    return this.editProjects((paths) => paths.filter((held) => held !== path));
+  }
+
+  /**
+   * Clones a repository on the computer and adds it as a project.
+   *
+   * @param url - Where to clone it from.
+   * @param under - The folder its own folder is made in.
+   * @returns The folder it is in.
+   * @throws When the server cannot be asked or could not clone it.
+   */
+  async clone(url: string, under: string): Promise<string> {
+    const { path } = await this.client.request({ request: 'clone', url, under }, CLONE);
+    await this.addProject(path);
+    return path;
+  }
+
+  /** Replaces the projects the computer keeps by what `edit` makes of them. */
+  private editProjects(edit: (paths: string[]) => string[]): Promise<void> {
+    return this.keep(async () => {
+      const { paths } = await this.client.request({ request: 'projects' });
+      const projects = edit(paths);
+      if (projects.join('\n') !== paths.join('\n')) {
+        await this.client.request({ request: 'save_projects', paths: projects });
+      }
+      this.change({ projects });
+      this.findRepositories(projects);
+    });
   }
 
   /**
@@ -601,6 +669,7 @@ export class Workbench {
         break;
       case 'projects_changed':
         this.change({ projects: message.paths });
+        this.findRepositories(message.paths);
         break;
       case 'session_stands':
         this.stands(message);

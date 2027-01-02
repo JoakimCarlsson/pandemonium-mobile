@@ -6,6 +6,12 @@ export interface Group {
   title: string;
   /** The folder of the workspace, or `null` for the chats. */
   project: string | null;
+  /** The repository inside the workspace, from its folder, or `null` for the workspace itself. */
+  repository: string | null;
+  /** The folder a repository is in, from what holds it, ending in a slash, or nothing when it is directly in it. */
+  folder: string;
+  /** How deep a repository is inside the workspace, from 1, or 0 for the workspace itself. */
+  depth: number;
   data: SessionInfo[];
 }
 
@@ -21,29 +27,75 @@ function urgency(info: SessionInfo): number {
 }
 
 /**
- * Groups sessions by their workspace. In each group those that wait for the
- * reader come first, then the ones at work, then the latest changed. Sessions
- * of a folder that is no longer a workspace are left out, as on the desktop.
+ * Groups sessions by their workspace and the repository inside it they work in.
+ * In each group those that wait for the reader come first, then the ones at
+ * work, then the latest changed. Sessions of a folder that is no longer a
+ * workspace are left out, as on the desktop.
  *
  * @param sessions - The sessions to list.
  * @param projects - The folders of the workspaces, which are listed with or without sessions.
- * @returns The groups: the chats when there are any, then every workspace.
+ * @param repositories - The paths of the repositories inside each workspace, from its folder, each before those inside it.
+ * @returns The groups: the chats when there are any, then every workspace, each followed by its repositories.
  */
-export function grouped(sessions: readonly SessionInfo[], projects: readonly string[]): Group[] {
+export function grouped(
+  sessions: readonly SessionInfo[],
+  projects: readonly string[],
+  repositories: Readonly<Record<string, readonly string[]>>,
+): Group[] {
   const sorted = [...sessions].sort(
     (one, other) => urgency(one) - urgency(other) || other.updated - one.updated,
   );
   const chats = sorted.filter(({ chat }) => chat);
   const others = sorted.filter(({ chat }) => !chat);
-  const groups: Group[] = projects.map((project) => ({
-    key: `project:${project}`,
-    title: nameOf(project),
-    project,
-    data: others.filter(({ repository }) => repository === project),
-  }));
+  const groups = projects.flatMap((project): Group[] => {
+    const paths = repositories[project] ?? [];
+    const members = others.filter(({ repository }) => repository === project);
+    const listed = ({ submodule }: SessionInfo) => !!submodule && paths.includes(submodule);
+    return [
+      {
+        key: `project:${project}`,
+        title: nameOf(project),
+        project,
+        repository: null,
+        folder: '',
+        depth: 0,
+        data: members.filter((info) => !listed(info)),
+      },
+      ...paths.map((path) => ({
+        key: `repository:${project}:${path}`,
+        project,
+        repository: path,
+        ...placed(path, paths),
+        data: members.filter(({ submodule }) => submodule === path),
+      })),
+    ];
+  });
   return chats.length > 0
-    ? [{ key: 'chats', title: 'Chats', project: null, data: chats }, ...groups]
+    ? [
+        {
+          key: 'chats',
+          title: 'Chats',
+          project: null,
+          repository: null,
+          folder: '',
+          depth: 0,
+          data: chats,
+        },
+        ...groups,
+      ]
     : groups;
+}
+
+/** What the repository at `path` is called, the folder it is in from the repository of `paths` around it, and how many of them are around it, itself included. */
+function placed(path: string, paths: readonly string[]): Pick<Group, 'title' | 'folder' | 'depth'> {
+  const around = paths.filter((held) => path.startsWith(`${held}/`));
+  const nearest = Math.max(0, ...around.map((held) => held.length + 1));
+  const title = nameOf(path);
+  return {
+    title,
+    folder: path.slice(nearest, -title.length),
+    depth: around.length + 1,
+  };
 }
 
 /**
@@ -86,10 +138,11 @@ export function nameOf(path: string): string {
  * What the project of a session is called.
  *
  * @param info - The session.
- * @returns The name of the project's folder, or `Chat` for a session without one.
+ * @returns The name of the project's folder, with the repository inside it the
+ * session works in, or `Chat` for a session without one.
  */
 export function projectOf(info: SessionInfo): string {
-  return info.chat ? 'Chat' : nameOf(info.repository);
+  return info.chat ? 'Chat' : [nameOf(info.repository), info.submodule].filter(Boolean).join('/');
 }
 
 /**

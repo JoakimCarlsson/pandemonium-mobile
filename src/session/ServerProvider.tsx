@@ -11,7 +11,7 @@ import {
 } from 'react';
 import { AppState } from 'react-native';
 
-import { onNetworkChange } from '../reach.ts';
+import { dial, onNetworkChange } from '../reach.ts';
 import type { Server } from '../wire/address.ts';
 import type { SessionInfo } from '../wire/types.ts';
 import { Workbench, type Snapshot, type Store } from './workbench.ts';
@@ -76,7 +76,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     Promise.all([kept(), keptUnread()]).then(([found, unread]) => {
-      setWorkbench(found ? new Workbench(found, unread, store) : null);
+      setWorkbench(found ? new Workbench(found, unread, store, dial) : null);
       setServer(found);
     });
   }, []);
@@ -106,7 +106,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
       await SecureStore.deleteItemAsync(KEY);
     }
     await SecureStore.deleteItemAsync(UNREAD);
-    setWorkbench(chosen ? new Workbench(chosen, [], store) : null);
+    setWorkbench(chosen ? new Workbench(chosen, [], store, dial) : null);
     setServer(chosen);
   }, []);
 
@@ -135,6 +135,7 @@ const NOTHING: Snapshot = {
   closed: [],
   unread: [],
   projects: [],
+  repositories: {},
   agents: [],
   choices: [],
   accounts: { logins: [], in_use: [], removed_defaults: [] },

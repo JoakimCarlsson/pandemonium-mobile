@@ -8,6 +8,17 @@ turn and shows what an agent changed.
 Hold a session in the list to mark it as unread, archive it or delete it. The
 unread marks are kept on the phone and are not shared with the desktop.
 
+**New workspace** adds a folder of the computer, or clones a repository first,
+from the GitHub account and organizations `gh` is signed in to there or from any
+Git address.
+
+A workspace that holds several repositories, or a repository with submodules,
+lists each of them with its sessions. Press one to start a session in it.
+
+The **⋯** beside a workspace removes it from the list, here and on the desktop.
+Its files and sessions stay on the computer, and show again when it is added
+again.
+
 The **+** under a prompt adds photos and screenshots, from the camera or from
 those on the phone. On Android, pictures can also be shared with Pandemonium
 from any other app, and go into the prompt you pick. They are sent as JPEG, at
